@@ -1,0 +1,21 @@
+{
+    "schemaVersion": 1,
+    "id": "random-block-replacer",
+    "version": "${version}",
+    "name": "Random Block Replacer",
+    "description": "Define regions and watch random blocks get replaced on a timer!",
+    "authors": ["You"],
+    "contact": {},
+    "license": "MIT",
+    "environment": "*",
+    "entrypoints": {
+        "main": ["com.randomblockreplacer.RandomBlockReplacer"]
+    },
+    "mixins": [],
+    "depends": {
+        "fabricloader": ">=0.18.0",
+        "minecraft": "~1.21.11",
+        "java": ">=21",
+        "fabric-api": "*"
+    }
+}
