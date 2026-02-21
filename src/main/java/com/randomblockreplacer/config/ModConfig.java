@@ -42,6 +42,7 @@ public class ModConfig {
 
     private final Path configFile;
     private volatile int intervalTicks = 20;
+    private volatile int blocksPerTick = 4096;
     private volatile boolean enabled = true;
     private volatile boolean broadcast = true;
     private volatile ReplacementTable table = ReplacementTable.DEFAULT;
@@ -54,6 +55,10 @@ public class ModConfig {
 
     public int getIntervalTicks() {
         return intervalTicks;
+    }
+
+    public int getBlocksPerTick() {
+        return blocksPerTick;
     }
 
     public boolean isEnabled() {
@@ -157,6 +162,9 @@ public class ModConfig {
             if (root.has("interval_ticks")) {
                 intervalTicks = Math.max(1, root.get("interval_ticks").getAsInt());
             }
+            if (root.has("blocks_per_tick")) {
+                blocksPerTick = Math.max(1, root.get("blocks_per_tick").getAsInt());
+            }
             if (root.has("enabled")) {
                 enabled = root.get("enabled").getAsBoolean();
             }
@@ -200,6 +208,7 @@ public class ModConfig {
         } catch (Exception e) {
             LOGGER.error("Failed to load config", e);
             intervalTicks = 20;
+            blocksPerTick = 4096;
             enabled = true;
             table = ReplacementTable.DEFAULT;
         }
@@ -207,10 +216,12 @@ public class ModConfig {
 
     private void createDefault() {
         JsonObject root = new JsonObject();
-        root.addProperty("interval_ticks", 1200);
+        root.addProperty("interval_ticks", 200);
+        root.addProperty("blocks_per_tick", 4096);
         root.addProperty("enabled", true);
         root.addProperty("broadcast", true);
         root.addProperty("_comment_interval", "Interval in ticks between block replacements (20 ticks = 1 second)");
+        root.addProperty("_comment_blocks_per_tick", "Max blocks to replace per tick during async operations. Lower = less lag, higher = faster replacements");
         root.addProperty("_comment_broadcast", "Set to false to disable chat messages when blocks are replaced");
         root.addProperty("_comment_blocks", "Each entry needs a 'block' ID and optional 'weight' (default 1). Higher weight = more likely. Edit and save - changes are hot-reloaded!");
 
@@ -245,9 +256,11 @@ public class ModConfig {
         ReplacementTable snapshot = table;
         JsonObject root = new JsonObject();
         root.addProperty("interval_ticks", intervalTicks);
+        root.addProperty("blocks_per_tick", blocksPerTick);
         root.addProperty("enabled", enabled);
         root.addProperty("broadcast", broadcast);
         root.addProperty("_comment_interval", "Interval in ticks between block replacements (20 ticks = 1 second)");
+        root.addProperty("_comment_blocks_per_tick", "Max blocks to replace per tick during async operations. Lower = less lag, higher = faster replacements");
         root.addProperty("_comment_broadcast", "Set to false to disable chat messages when blocks are replaced");
         root.addProperty("_comment_blocks", "Each entry needs a 'block' ID and optional 'weight' (default 1). Higher weight = more likely. Edit and save - changes are hot-reloaded!");
         JsonArray arr = new JsonArray();
