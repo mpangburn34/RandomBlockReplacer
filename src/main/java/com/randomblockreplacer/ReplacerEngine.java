@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
@@ -26,8 +27,6 @@ public class ReplacerEngine {
     private static final Logger LOGGER = LoggerFactory.getLogger(RandomBlockReplacer.MOD_ID);
     private static final Random RANDOM = new Random();
     private static final int RELOAD_CHECK_INTERVAL = 100;
-    private static final int MAX_REPLACEMENT_ATTEMPTS = 10;
-
     private final ModConfig config;
     private final RegionManager regionManager;
     private final Set<BlockRegion> pendingRegions = new HashSet<>();
@@ -77,37 +76,56 @@ public class ReplacerEngine {
         BlockPos min = region.min();
         BlockPos max = region.max();
 
-        for (int attempt = 0; attempt < MAX_REPLACEMENT_ATTEMPTS; attempt++) {
-            int x = min.getX() + RANDOM.nextInt(max.getX() - min.getX() + 1);
-            int y = min.getY() + RANDOM.nextInt(max.getY() - min.getY() + 1);
-            int z = min.getZ() + RANDOM.nextInt(max.getZ() - min.getZ() + 1);
-            BlockPos pos = new BlockPos(x, y, z);
-
-            if (!level.isLoaded(pos)) continue;
-
-            BlockState currentState = level.getBlockState(pos);
-            if (currentState.isAir()) continue;
-
-            Block replacement = config.pickReplacement(RANDOM);
-            String oldName = BuiltInRegistries.BLOCK.getKey(currentState.getBlock()).toString();
-            String newName = BuiltInRegistries.BLOCK.getKey(replacement).toString();
-
-            // handle air
-            if(newName == "minecraft:air") {
-                level.removeBlock(pos, false);
-            } else {
-                level.setBlock(pos, replacement.defaultBlockState(), Block.UPDATE_ALL);
+        // Collect all distinct non-air block types in the region
+        Set<Block> blockTypes = new HashSet<>();
+        for (int x = min.getX(); x <= max.getX(); x++) {
+            for (int y = min.getY(); y <= max.getY(); y++) {
+                for (int z = min.getZ(); z <= max.getZ(); z++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    if (!level.isLoaded(pos)) continue;
+                    BlockState state = level.getBlockState(pos);
+                    if (!state.isAir()) {
+                        blockTypes.add(state.getBlock());
+                    }
+                }
             }
-
-
-            if (config.isBroadcast()) {
-                server.getPlayerList().broadcastSystemMessage(
-                    Component.literal("Replaced " + oldName + " with " + newName),
-                    false
-                );
-            }
-            return true;
         }
-        return false;
+
+        if (blockTypes.isEmpty()) return true;
+
+        // Pick a random block type from those present
+        List<Block> typeList = new ArrayList<>(blockTypes);
+        Block target = typeList.get(RANDOM.nextInt(typeList.size()));
+        Block replacement = config.pickReplacement(RANDOM);
+
+        String oldName = BuiltInRegistries.BLOCK.getKey(target).toString();
+        String newName = BuiltInRegistries.BLOCK.getKey(replacement).toString();
+
+        // Replace every occurrence of the target block type
+        int count = 0;
+        for (int x = min.getX(); x <= max.getX(); x++) {
+            for (int y = min.getY(); y <= max.getY(); y++) {
+                for (int z = min.getZ(); z <= max.getZ(); z++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    if (!level.isLoaded(pos)) continue;
+                    if (level.getBlockState(pos).getBlock() != target) continue;
+
+                    if (newName.equals("minecraft:air")) {
+                        level.removeBlock(pos, false);
+                    } else {
+                        level.setBlock(pos, replacement.defaultBlockState(), Block.UPDATE_ALL);
+                    }
+                    count++;
+                }
+            }
+        }
+
+        if (config.isBroadcast()) {
+            server.getPlayerList().broadcastSystemMessage(
+                Component.literal("Replaced " + count + "x " + oldName + " with " + newName),
+                false
+            );
+        }
+        return true;
     }
 }
