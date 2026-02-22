@@ -45,6 +45,8 @@ public class ModConfig {
     private volatile int blocksPerTick = 4096;
     private volatile boolean enabled = true;
     private volatile boolean broadcast = true;
+    private volatile boolean autoRegion = false;
+    private volatile int autoRegionRadius = 100;
     private volatile ReplacementTable table = ReplacementTable.DEFAULT;
     private long lastModified = 0;
 
@@ -67,6 +69,19 @@ public class ModConfig {
 
     public boolean isBroadcast() {
         return broadcast;
+    }
+
+    public boolean isAutoRegion() {
+        return autoRegion;
+    }
+
+    public int getAutoRegionRadius() {
+        return autoRegionRadius;
+    }
+
+    public void setAutoRegion(boolean autoRegion) {
+        this.autoRegion = autoRegion;
+        save();
     }
 
     public List<WeightedBlock> getReplacementBlocks() {
@@ -171,6 +186,12 @@ public class ModConfig {
             if (root.has("broadcast")) {
                 broadcast = root.get("broadcast").getAsBoolean();
             }
+            if (root.has("auto_region")) {
+                autoRegion = root.get("auto_region").getAsBoolean();
+            }
+            if (root.has("auto_region_radius")) {
+                autoRegionRadius = Math.max(1, root.get("auto_region_radius").getAsInt());
+            }
 
             List<WeightedBlock> parsed = new ArrayList<>();
             if (root.has("replacement_blocks")) {
@@ -210,6 +231,8 @@ public class ModConfig {
             intervalTicks = 20;
             blocksPerTick = 4096;
             enabled = true;
+            autoRegion = false;
+            autoRegionRadius = 100;
             table = ReplacementTable.DEFAULT;
         }
     }
@@ -220,9 +243,13 @@ public class ModConfig {
         root.addProperty("blocks_per_tick", 4096);
         root.addProperty("enabled", true);
         root.addProperty("broadcast", true);
+        root.addProperty("auto_region", false);
+        root.addProperty("auto_region_radius", 100);
         root.addProperty("_comment_interval", "Interval in ticks between block replacements (20 ticks = 1 second)");
         root.addProperty("_comment_blocks_per_tick", "Max blocks to replace per tick during async operations. Lower = less lag, higher = faster replacements");
         root.addProperty("_comment_broadcast", "Set to false to disable chat messages when blocks are replaced");
+        root.addProperty("_comment_auto_region", "When true, ignores defined regions and instead targets a cube around the longest-online player");
+        root.addProperty("_comment_auto_region_radius", "Half-side-length of the auto region cube in blocks");
         root.addProperty("_comment_blocks", "Each entry needs a 'block' ID and optional 'weight' (default 1). Higher weight = more likely. Edit and save - changes are hot-reloaded!");
 
         JsonArray blocks = new JsonArray();
@@ -259,9 +286,13 @@ public class ModConfig {
         root.addProperty("blocks_per_tick", blocksPerTick);
         root.addProperty("enabled", enabled);
         root.addProperty("broadcast", broadcast);
+        root.addProperty("auto_region", autoRegion);
+        root.addProperty("auto_region_radius", autoRegionRadius);
         root.addProperty("_comment_interval", "Interval in ticks between block replacements (20 ticks = 1 second)");
         root.addProperty("_comment_blocks_per_tick", "Max blocks to replace per tick during async operations. Lower = less lag, higher = faster replacements");
         root.addProperty("_comment_broadcast", "Set to false to disable chat messages when blocks are replaced");
+        root.addProperty("_comment_auto_region", "When true, ignores defined regions and instead targets a cube around the longest-online player");
+        root.addProperty("_comment_auto_region_radius", "Half-side-length of the auto region cube in blocks");
         root.addProperty("_comment_blocks", "Each entry needs a 'block' ID and optional 'weight' (default 1). Higher weight = more likely. Edit and save - changes are hot-reloaded!");
         JsonArray arr = new JsonArray();
         for (WeightedBlock wb : snapshot.blocks()) {

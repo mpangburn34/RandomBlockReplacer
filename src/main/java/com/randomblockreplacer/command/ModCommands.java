@@ -102,6 +102,11 @@ public class ModCommands {
                 .then(Commands.literal("enable")
                     .executes(ctx -> enable(ctx, config))
                 )
+
+                // /rbr autoregion
+                .then(Commands.literal("autoregion")
+                    .executes(ctx -> toggleAutoRegion(ctx, config))
+                )
         );
     }
 
@@ -268,6 +273,19 @@ public class ModCommands {
         return 1;
     }
 
+    private static int toggleAutoRegion(CommandContext<CommandSourceStack> ctx, ModConfig config) {
+        boolean newValue = !config.isAutoRegion();
+        config.setAutoRegion(newValue);
+        ctx.getSource().sendSuccess(() ->
+            Component.literal("Auto region " + (newValue ? "enabled" : "disabled") + ".")
+                .append(newValue
+                    ? Component.literal(" Radius: " + config.getAutoRegionRadius() + " blocks around longest-online player.").withStyle(ChatFormatting.GRAY)
+                    : Component.empty()),
+            true
+        );
+        return 1;
+    }
+
     private static int showStatus(CommandContext<CommandSourceStack> ctx,
             RegionManager regionManager,
             ModConfig config) {
@@ -299,6 +317,15 @@ public class ModCommands {
             Component.literal("  Active regions: ")
                 .append(Component.literal(String.valueOf(regionManager.getAllRegions().size()))
                     .withStyle(ChatFormatting.AQUA)),
+            false
+        );
+        ctx.getSource().sendSuccess(() ->
+            Component.literal("  Auto region: ").append(
+                Component.literal(String.valueOf(config.isAutoRegion()))
+                    .withStyle(config.isAutoRegion() ? ChatFormatting.GREEN : ChatFormatting.RED))
+                .append(config.isAutoRegion()
+                    ? Component.literal(" (radius: " + config.getAutoRegionRadius() + ")").withStyle(ChatFormatting.GRAY)
+                    : Component.empty()),
             false
         );
         return 1;

@@ -4,12 +4,15 @@ import com.randomblockreplacer.config.ModConfig;
 import com.randomblockreplacer.region.BlockRegion;
 import com.randomblockreplacer.region.RegionManager;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -78,13 +81,40 @@ public class ReplacerEngine {
         tickCounter++;
         if (tickCounter >= config.getIntervalTicks()) {
             tickCounter = 0;
-            pendingRegions.addAll(regionManager.getAllRegions());
+            if (config.isAutoRegion()) {
+                BlockRegion autoReg = buildAutoRegion(server);
+                if (autoReg != null) {
+                    pendingRegions.add(autoReg);
+                }
+            } else {
+                pendingRegions.addAll(regionManager.getAllRegions());
+            }
         }
 
         // Start next region scan
         if (!pendingRegions.isEmpty()) {
             startAsyncScan(server, pendingRegions.poll());
         }
+    }
+
+    private BlockRegion buildAutoRegion(MinecraftServer server) {
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        if (players.isEmpty()) return null;
+
+        // Pick the player with the highest tickCount (longest in current session)
+        ServerPlayer longest = players.getFirst();
+        for (ServerPlayer p : players) {
+            if (p.tickCount > longest.tickCount) {
+                longest = p;
+            }
+        }
+
+        int r = config.getAutoRegionRadius();
+        BlockPos center = longest.blockPosition();
+        BlockPos corner1 = center.offset(-r, -r, -r);
+        BlockPos corner2 = center.offset(r, r, r);
+
+        return new BlockRegion("auto", longest.level().dimension(), corner1, corner2);
     }
 
     private void startAsyncScan(MinecraftServer server, BlockRegion region) {
@@ -102,43 +132,47 @@ public class ReplacerEngine {
         BlockPos min = region.min();
         BlockPos max = region.max();
 
-        // Scan off the main thread — reading loaded chunk block states is safe
+        // Scan off the main thread — iterate by chunk to avoid per-block chunk hash lookups
         CompletableFuture.supplyAsync(() -> {
-            // Pass 1: collect distinct non-air block types
-            Set<Block> blockTypes = new HashSet<>();
-            for (int x = min.getX(); x <= max.getX(); x++) {
-                for (int y = min.getY(); y <= max.getY(); y++) {
-                    for (int z = min.getZ(); z <= max.getZ(); z++) {
-                        BlockPos pos = new BlockPos(x, y, z);
-                        if (!level.isLoaded(pos)) continue;
-                        BlockState state = level.getBlockState(pos);
-                        if (!state.isAir()) {
-                            blockTypes.add(state.getBlock());
+            int minCX = SectionPos.blockToSectionCoord(min.getX());
+            int maxCX = SectionPos.blockToSectionCoord(max.getX());
+            int minCZ = SectionPos.blockToSectionCoord(min.getZ());
+            int maxCZ = SectionPos.blockToSectionCoord(max.getZ());
+
+            Map<Block, List<BlockPos>> blockMap = new HashMap<>();
+
+            for (int cx = minCX; cx <= maxCX; cx++) {
+                for (int cz = minCZ; cz <= maxCZ; cz++) {
+                    if (!level.hasChunk(cx, cz)) continue;
+                    LevelChunk chunk = level.getChunk(cx, cz);
+
+                    // X/Z range within this chunk, clamped to region bounds
+                    int startX = Math.max(min.getX(), cx << 4);
+                    int endX = Math.min(max.getX(), (cx << 4) | 15);
+                    int startZ = Math.max(min.getZ(), cz << 4);
+                    int endZ = Math.min(max.getZ(), (cz << 4) | 15);
+
+                    for (int x = startX; x <= endX; x++) {
+                        for (int y = min.getY(); y <= max.getY(); y++) {
+                            for (int z = startZ; z <= endZ; z++) {
+                                BlockState state = chunk.getBlockState(new BlockPos(x, y, z));
+                                if (!state.isAir()) {
+                                    blockMap.computeIfAbsent(state.getBlock(), k -> new ArrayList<>())
+                                            .add(new BlockPos(x, y, z));
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            if (blockTypes.isEmpty()) return null;
+            if (blockMap.isEmpty()) return null;
 
-            // Pick target and replacement
-            List<Block> typeList = new ArrayList<>(blockTypes);
+            // Pick a random block type and grab its positions
+            List<Block> typeList = new ArrayList<>(blockMap.keySet());
             Block target = typeList.get(RANDOM.nextInt(typeList.size()));
             Block replacement = config.pickReplacement(RANDOM);
-
-            // Pass 2: collect positions of target block
-            List<BlockPos> positions = new ArrayList<>();
-            for (int x = min.getX(); x <= max.getX(); x++) {
-                for (int y = min.getY(); y <= max.getY(); y++) {
-                    for (int z = min.getZ(); z <= max.getZ(); z++) {
-                        BlockPos pos = new BlockPos(x, y, z);
-                        if (!level.isLoaded(pos)) continue;
-                        if (level.getBlockState(pos).getBlock() == target) {
-                            positions.add(pos);
-                        }
-                    }
-                }
-            }
+            List<BlockPos> positions = blockMap.get(target);
 
             String oldName = BuiltInRegistries.BLOCK.getKey(target).toString();
             String newName = BuiltInRegistries.BLOCK.getKey(replacement).toString();
