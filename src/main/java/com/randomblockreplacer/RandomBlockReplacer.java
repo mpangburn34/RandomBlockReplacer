@@ -6,6 +6,7 @@ import com.randomblockreplacer.region.RegionManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +34,11 @@ public class RandomBlockReplacer implements ModInitializer {
         );
 
         ServerTickEvents.END_SERVER_TICK.register(engine::tick);
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                engine.addPlayer(handler.getPlayer()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                engine.removePlayer(handler.getPlayer()));
 
         LOGGER.info("Random Block Replacer initialized! Use /rbr to manage regions.");
     }

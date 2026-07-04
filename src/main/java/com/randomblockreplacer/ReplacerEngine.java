@@ -8,8 +8,10 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.BossEvent;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -30,6 +32,11 @@ public class ReplacerEngine {
 
     private final ModConfig config;
     private final RegionManager regionManager;
+    private final ServerBossEvent bossBar = new ServerBossEvent(
+            Component.literal("Next replacement in ..."),
+            BossEvent.BossBarColor.PURPLE,
+            BossEvent.BossBarOverlay.PROGRESS
+    );
 
     private final Deque<BlockRegion> pendingRegions = new ArrayDeque<>();
     private int tickCounter = 0;
@@ -52,6 +59,14 @@ public class ReplacerEngine {
         this.regionManager = regionManager;
     }
 
+    public void addPlayer(ServerPlayer player) {
+        bossBar.addPlayer(player);
+    }
+
+    public void removePlayer(ServerPlayer player) {
+        bossBar.removePlayer(player);
+    }
+
     /**
      * Called every server tick.
      */
@@ -66,19 +81,39 @@ public class ReplacerEngine {
             pendingRegions.clear();
             activeReplacement = null;
             scanning = false;
+            bossBar.setVisible(false);
             return;
         }
 
         // Drain active replacement batch before doing anything else
         if (activeReplacement != null) {
+            bossBar.setVisible(false);
             drainReplacement(server);
             return;
         }
 
         // Wait for async scan to finish
-        if (scanning) return;
+        if (scanning) {
+            bossBar.setVisible(false);
+            return;
+        }
 
         tickCounter++;
+
+        // Only show bar if there are regions to act on
+        boolean hasWork = config.isAutoRegion() || !regionManager.getAllRegions().isEmpty();
+        if (hasWork) {
+            int interval = config.getIntervalTicks();
+            int remaining = interval - tickCounter;
+            int secondsLeft = (remaining + 19) / 20; // ceiling division
+            float progress = (float) tickCounter / interval;
+            bossBar.setProgress(Math.min(1.0f, progress));
+            bossBar.setName(Component.literal("Next replacement in " + secondsLeft + "s"));
+            bossBar.setVisible(true);
+        } else {
+            bossBar.setVisible(false);
+        }
+
         if (tickCounter >= config.getIntervalTicks()) {
             tickCounter = 0;
             if (config.isAutoRegion()) {
